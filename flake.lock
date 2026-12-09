@@ -120,16 +120,18 @@
         "nixpkgs-regression": "nixpkgs-regression"
       },
       "locked": {
-        "lastModified": 1796414828,
-        "narHash": "sha256-HB2kYCdgEQXPWHeJdBFsFGP/9HPs85H8c50cIILSI4E=",
-        "rev": "90aa86e46c7837286517eb40248b9dd0f8803459",
-        "revCount": 28168,
-        "type": "tarball",
-        "url": "https://api.flakehub.com/f/pinned/DeterminateSystems/nix-src/3.24.5/01a242d2-1e94-7aa2-abe7-4e1f9bf8a07e/source.tar.gz"
+        "lastModified": 1796822768,
+        "narHash": "sha256-9dJSjr1qBDf/eaJ92cAwIsnPjjxaHkAthzX0QodAr/o=",
+        "owner": "DeterminateSystems",
+        "repo": "nix-src",
+        "rev": "b054bc4e110be50a057fd0a2f5daaab113598e9e",
+        "type": "github"
       },
       "original": {
-        "type": "tarball",
-        "url": "https://flakehub.com/f/DeterminateSystems/nix-src/%2A"
+        "owner": "DeterminateSystems",
+        "ref": "per-connection-daemon",
+        "repo": "nix-src",
+        "type": "github"
       }
     },
     "nixpkgs": {
