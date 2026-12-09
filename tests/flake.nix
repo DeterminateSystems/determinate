@@ -10,6 +10,12 @@
       url = "https://flakehub.com/f/nix-community/home-manager/=0.2511";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # The last Determinate Nixd that ran the Nix daemon itself on Linux,
+    # to test switching from that to nix-worker.socket.
+    determinate-nixd-supervising = {
+      url = "https://install.determinate.systems/determinate-nixd/tag/v3.24.5/x86_64-linux";
+      flake = false;
+    };
   };
 
   outputs =
@@ -34,6 +40,10 @@
               }
             ];
           }).config.system.build.toplevel;
+
+        x86_64-linux.nixos-vm = inputs.nixpkgs.legacyPackages.x86_64-linux.testers.runNixOSTest (
+          import ./nixos-vm.nix { inherit inputs; }
+        );
 
         aarch64-darwin = {
           home-manager =

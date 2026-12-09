@@ -14,9 +14,6 @@ let
   # (100).
   mkPreferable = lib.mkOverride 750;
 
-  # Stronger than the "default override priority", as the upstream module uses that, and weaker than mkForce (50).
-  mkMorePreferable = lib.mkOverride 75;
-
   # The settings configured in this module must be generally settable by users both trusted and
   # untrusted by the Nix daemon. Settings that require being a trusted user belong in the
   # `restrictedSettingsModule` below.
@@ -82,44 +79,123 @@ in
       };
     };
 
-    systemd = {
-      services.nix-daemon.serviceConfig = {
-        ExecStart = [
-          ""
-          "@${
-            inputs.self.packages.${pkgs.stdenv.system}.default
-          }/bin/determinate-nixd determinate-nixd --nix-bin ${config.nix.package}/bin daemon"
+    # Determinate Nix starts a Nix daemon for every connection to
+    # nix-worker.socket (nix-worker@.service), and runs Determinate Nixd
+    # separately (determinate-nixd.service). It doesn't ship the
+    # nix-daemon.socket and nix-daemon.service units that the nixpkgs
+    # module configures, so we disable those and apply their settings
+    # (such as PATH, proxy variables and scheduling) to our units.
+    systemd =
+      let
+        nixDaemonCfg = config.systemd.services.nix-daemon;
+
+        # The nixpkgs module computes PATH from `path`.
+        nixDaemonEnvironment = lib.filterAttrs (n: _: n != "PATH") nixDaemonCfg.environment;
+
+        loggerSocket = "/nix/var/determinate/determinate-nixd-logger.socket";
+
+        requiresMountsFor = [
+          "/nix/store"
+          "/nix/var/determinate"
         ];
-        KillMode = mkPreferable "process";
-        LimitNOFILE = mkMorePreferable 1048576;
-        LimitSTACK = mkPreferable "64M";
-        TasksMax = mkPreferable 1048576;
-      };
+      in
+      {
+        services.nix-daemon.enable = false;
+        sockets.nix-daemon.enable = false;
 
-      sockets = {
-        nix-daemon.socketConfig.FileDescriptorName = "nix-daemon.socket";
+        sockets.nix-worker.wantedBy = [ "sockets.target" ];
 
-        determinate-nixd = {
+        services."nix-worker@" = {
+          inherit (nixDaemonCfg) path;
+          environment = nixDaemonEnvironment;
+
+          serviceConfig =
+            lib.filterAttrs (
+              n: _:
+              lib.elem n [
+                "CPUSchedulingPolicy"
+                "IOSchedulingClass"
+                "IOSchedulingPriority"
+              ]
+            ) nixDaemonCfg.serviceConfig
+            // {
+              ExecStart = [
+                ""
+                "@${config.nix.package}/bin/nix nix daemon --for-socket-activation --option json-log-path ${loggerSocket}"
+              ];
+              LimitSTACK = mkPreferable "64M";
+            };
+
+          # Determinate Nixd writes nix.conf before notifying systemd
+          # that it's ready.
+          wants = [
+            "determinate-nixd.service"
+            "determinate-nixd-logger.socket"
+          ];
+          after = [
+            "determinate-nixd.service"
+            "determinate-nixd-logger.socket"
+          ];
+
+          # Don't kill running connections (and their builds) when the
+          # configuration changes.
+          restartIfChanged = false;
+        };
+
+        services.determinate-nixd = {
+          description = "Determinate Nixd";
+          wantedBy = [ "multi-user.target" ];
+
+          inherit (nixDaemonCfg) path;
+          environment = nixDaemonEnvironment;
+
+          unitConfig.RequiresMountsFor = requiresMountsFor;
+
+          serviceConfig = {
+            Type = "notify";
+            ExecStart = "@${
+              inputs.self.packages.${pkgs.stdenv.system}.default
+            }/bin/determinate-nixd determinate-nixd --nix-bin ${config.nix.package}/bin daemon";
+          };
+
+          restartTriggers = lib.optional (
+            cfg.edgeCacheSubstituters != null
+          ) config.environment.etc."determinate/config.json".source;
+
+          # Restart rather than stop and start, so that its sockets keep
+          # listening.
+          stopIfChanged = false;
+        };
+
+        sockets.determinate-nixd = {
           description = "Determinate Nixd Daemon Socket";
           wantedBy = [ "sockets.target" ];
           before = [ "multi-user.target" ];
-
-          unitConfig = {
-            RequiresMountsFor = [
-              "/nix/store"
-              "/nix/var/determinate"
-            ];
-          };
-
+          unitConfig.RequiresMountsFor = requiresMountsFor;
           socketConfig = {
-            Service = "nix-daemon.service";
             FileDescriptorName = "determinate-nixd.socket";
             ListenStream = "/nix/var/determinate/determinate-nixd.socket";
             DirectoryMode = "0755";
           };
         };
+
+        # The socket that the Nix daemons log to (`json-log-path`). It's a
+        # socket unit so that it exists even while Determinate Nixd isn't
+        # running: otherwise, Nix would create a regular file there.
+        sockets.determinate-nixd-logger = {
+          description = "Determinate Nixd Logger Socket";
+          wantedBy = [ "sockets.target" ];
+          before = [ "multi-user.target" ];
+          unitConfig.RequiresMountsFor = requiresMountsFor;
+          socketConfig = {
+            Service = "determinate-nixd.service";
+            FileDescriptorName = "determinate-nixd-logger.socket";
+            ListenStream = loggerSocket;
+            SocketMode = "0600";
+            DirectoryMode = "0755";
+          };
+        };
       };
-    };
 
   };
 }
