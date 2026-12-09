@@ -2,7 +2,9 @@
   description = "Determinate";
 
   inputs = {
-    nix.url = "https://flakehub.com/f/DeterminateSystems/nix-src/*";
+    # FIXME: change this back to "https://flakehub.com/f/DeterminateSystems/nix-src/*" before
+    # merging. This is DeterminateSystems/nix-src#848, which this change requires.
+    nix.url = "github:DeterminateSystems/nix-src/per-connection-daemon";
     nixpkgs.url = "https://flakehub.com/f/DeterminateSystems/nixpkgs-weekly/0.1";
 
     determinate-nixd-aarch64-linux = {
